@@ -74,6 +74,9 @@ _MAX_SEEN_MESSAGES = 600
 _MAX_REPLY_MAP = 250
 _MAX_NEW_MSGS_PER_CHAT = 10
 _MSG_FETCH_LIMIT = 20
+# Если курсор «потерялся» (уехал за окно fetch) или чат увидели впервые —
+# в TG уходят только свежие сообщения, иначе будет спам старой историей.
+MESSAGE_NOTIFY_MAX_AGE_SEC = 6 * 3600
 
 POLL_SECONDS = 90
 
@@ -208,6 +211,28 @@ def _stable_message_id(chat_id: str, msg: dict) -> str:
         return mid
     created = msg.get("created") or msg.get("created_at") or ""
     return f"{chat_id}:{created}:{message_text_preview(msg, max_len=40)}"
+
+
+def _msg_created_ts(msg: dict) -> int:
+    raw = msg.get("created") if isinstance(msg, dict) else None
+    if raw is None and isinstance(msg, dict):
+        raw = msg.get("created_at")
+    try:
+        ts = int(raw)
+    except (TypeError, ValueError):
+        return 0
+    # Avito обычно отдаёт unix-секунды; на всякий случай отсечём миллисекунды.
+    if ts > 10_000_000_000:
+        ts //= 1000
+    return ts if ts > 0 else 0
+
+
+def _msg_is_recent(msg: dict, *, now_ts: Optional[int] = None, max_age_sec: int = MESSAGE_NOTIFY_MAX_AGE_SEC) -> bool:
+    created = _msg_created_ts(msg)
+    if created <= 0:
+        return False
+    now = int(now_ts if now_ts is not None else time.time())
+    return (now - created) <= int(max_age_sec)
 
 
 def _is_incoming_buyer_message(msg: dict, our_user_id: Optional[int]) -> bool:
@@ -961,21 +986,42 @@ async def poll_store_messages(
 
         newest_id = _stable_message_id(cid, msgs[0])
         new_incoming: list[dict] = []
+        cursor_hit = False
         for m in msgs:
             mid = _stable_message_id(cid, m)
             if prev and mid == prev:
+                cursor_hit = True
                 break
             if _is_incoming_buyer_message(m, our_uid):
                 new_incoming.append(m)
 
         # Новые входящие собраны newest-first → шлём от старых к новым.
         new_incoming = list(reversed(new_incoming))
-        if not known:
-            # Первый раз видим чат: не выгружаем всю историю, только последнее входящее.
+        now_ts = int(time.time())
+        if prev and not cursor_hit:
+            # Курсор уехал за окно fetch (простой/деплой/много новых) —
+            # раньше сюда выгружалась вся пачка ≤10 и это выглядело как спам старых.
+            recent = [m for m in new_incoming if _msg_is_recent(m, now_ts=now_ts)]
+            log.warning(
+                "avito msg cursor gap store=%s chat=%s prev=%s window=%s recent=%s",
+                store.id,
+                cid,
+                prev[:16],
+                len(new_incoming),
+                len(recent),
+            )
+            new_incoming = recent[-_MAX_NEW_MSGS_PER_CHAT:]
+        elif not known:
+            # Первый раз видим чат: не выгружаем историю, только последнее входящее
+            # и только если оно свежее — иначе просто засеваем курсор.
             new_incoming = new_incoming[-1:]
+            if new_incoming and not _msg_is_recent(new_incoming[-1], now_ts=now_ts):
+                new_incoming = []
 
         if not new_incoming:
             if newest_id:
+                # touch: активный чат не должен вытесняться trim'ом как «старый».
+                msg_map.pop(cid, None)
                 msg_map[cid] = newest_id
             continue
 
@@ -1008,6 +1054,7 @@ async def poll_store_messages(
                     log.warning("avito msg tg fail store=%s chat=%s: %s", store.id, cid, err)
                 await asyncio.sleep(0.25)
         if newest_id:
+            msg_map.pop(cid, None)
             msg_map[cid] = newest_id
 
     bucket["messages"] = _trim_dict(msg_map, _MAX_SEEN_MESSAGES)
