@@ -2644,6 +2644,7 @@ def api_get_settings(db: Database = Depends(get_db), _: UserRow = Depends(requir
     keys = [
         "openai_key",
         "telegram_bot_token",
+        "tms_api_token",
         "telegram_chat_id",
         "telegram_report_chat_id",
         "telegram_card_error_chat_id",

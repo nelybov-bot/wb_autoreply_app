@@ -97,3 +97,5 @@ def test_format_chat_with_tms_lines():
     assert "Товар А" in text
     assert "Артикул TMS: 728378" in text
     assert "Остаток TMS: 7" in text
+    assert text.index("reply текстом") < text.index("Артикул TMS: 728378")
+    assert text.index("Артикул TMS: 728378") < text.index("Остаток TMS: 7")

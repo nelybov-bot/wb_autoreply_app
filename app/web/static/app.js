@@ -10317,7 +10317,7 @@
     try {
       await loadMe(true);
       const data = await api('/settings');
-      const secretSettingKeys = ['openai_key', 'telegram_bot_token'];
+      const secretSettingKeys = ['openai_key', 'telegram_bot_token', 'tms_api_token'];
       [
         'telegram_chat_id',
         'telegram_report_chat_id',
@@ -10344,7 +10344,7 @@
         const isSet = String(data[k + '_set'] || '0') === '1';
         el.placeholder = isSet
           ? 'Ключ сохранён — введите новый, чтобы заменить'
-          : (k === 'openai_key' ? 'sk-...' : '123456789:AAH...');
+          : (k === 'openai_key' ? 'sk-...' : (k === 'tms_api_token' ? 'ключ TMS' : '123456789:AAH...'));
       });
       const autoAgeEl = document.getElementById('setting-buyer_chat_auto_max_age_days');
       if (autoAgeEl) autoAgeEl.value = String(data.buyer_chat_auto_max_age_days || '3');
@@ -10790,6 +10790,8 @@
     if (openaiKey) body.openai_key = openaiKey;
     const tgToken = (document.getElementById('setting-telegram_bot_token')?.value || '').trim();
     if (tgToken) body.telegram_bot_token = tgToken;
+    const tmsToken = (document.getElementById('setting-tms_api_token')?.value || '').trim();
+    if (tmsToken) body.tms_api_token = tmsToken;
     await api('/settings', { method: 'POST', body: JSON.stringify(body) });
     await loadSettings();
     toast('Сохранено');

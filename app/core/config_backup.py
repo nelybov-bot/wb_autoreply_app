@@ -33,6 +33,7 @@ RUNTIME_SETTING_KEYS = frozenset({
 SETTING_KEYS = (
     "openai_key",
     "telegram_bot_token",
+    "tms_api_token",
     "telegram_chat_id",
     "telegram_report_chat_id",
     "telegram_card_error_chat_id",

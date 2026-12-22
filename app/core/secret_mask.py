@@ -5,7 +5,7 @@ import re
 from typing import Any, Dict, Optional
 
 # Ключи настроек, которые не отдаём целиком в GET /api/settings.
-SECRET_SETTING_KEYS = frozenset({"openai_key", "telegram_bot_token"})
+SECRET_SETTING_KEYS = frozenset({"openai_key", "telegram_bot_token", "tms_api_token"})
 
 # Поля в JSON/словарях, которые редактируем перед логом или аудитом.
 SENSITIVE_FIELD_NAMES = frozenset(
@@ -13,6 +13,7 @@ SENSITIVE_FIELD_NAMES = frozenset(
         "openai_key",
         "api_key",
         "telegram_bot_token",
+        "tms_api_token",
         "password",
         "token",
         "authorization",

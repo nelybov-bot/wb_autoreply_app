@@ -1549,6 +1549,11 @@
             <div class="form-hint">Беседа для новых заказов, сообщений и низкого баланса Avito. На уведомление о сообщении можно <b>ответить текстом или одним фото</b> — уйдёт покупателю в Avito. Магазин: «Магазины» (client_id + client_secret).</div>
           </div>
           <div class="form-group">
+            <label>Ключ TMS</label>
+            <input type="password" id="setting-tms_api_token" placeholder="ключ TMS" autocomplete="off">
+            <div class="form-hint">Нужен, чтобы в уведомлениях Avito показывать остаток склада. После сохранения ключ нельзя прочитать — пустое поле = не менять.</div>
+          </div>
+          <div class="form-group">
             <label>Порог баланса Avito CPA (₽)</label>
             <input type="number" id="setting-avito_balance_threshold" min="0" step="100" placeholder="1000">
             <div class="form-hint">Баланс CPA проверяется <b>раз в час</b> (без почасовых пушей). Если упал ниже порога (по умолчанию 1000 ₽) — один алерт; повтор — только после роста выше порога и нового падения.</div>
@@ -2003,7 +2008,7 @@
   </div>
 
   <script src="/static/fx-widgets.js?v=4"></script>
-  <script src="/static/app.js?v=139"></script>
+  <script src="/static/app.js?v=140"></script>
   <script src="/static/card_links_master.js?v=9"></script>
 </body>
 </html>

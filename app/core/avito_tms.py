@@ -17,6 +17,7 @@ import time
 from typing import Any, Optional
 
 from app.alice.tms_client import TmsClient, TmsError
+from app.db import Database
 
 from .avito_client import AvitoClient
 
@@ -66,7 +67,14 @@ def tms_stock_lines(info: Optional[dict[str, Any]]) -> list[str]:
     return lines
 
 
-def _tms_token() -> str:
+SETTING_TMS_TOKEN = "tms_api_token"
+
+
+def _tms_token(db: Optional[Database] = None) -> str:
+    if db is not None:
+        stored = (db.get_setting(SETTING_TMS_TOKEN) or "").strip()
+        if stored:
+            return stored
     return (os.getenv("TMS_API_TOKEN") or "").strip()
 
 
@@ -117,6 +125,8 @@ def _parse_stock(raw: Any) -> tuple[Optional[int], bool]:
 async def lookup_tms_by_avito_ids(
     client: AvitoClient,
     avito_ids: list[str],
+    *,
+    db: Optional[Database] = None,
 ) -> dict[str, dict[str, Any]]:
     """
     Для каждого avito_id вернуть {sku, stock, stock_known} если удалось.
@@ -177,12 +187,13 @@ async def lookup_tms_by_avito_ids(
         if cached_stock is not None:
             stock_by_sku[sku] = cached_stock
 
-    token = _tms_token()
+    token = _tms_token(db)
     if need_tms and token:
         tms = TmsClient(
             base_url=_tms_base_url(),
             token=token,
             operator="Avito-Notify",
+            timeout_s=15.0,
         )
         try:
             for sku in need_tms:
@@ -199,7 +210,7 @@ async def lookup_tms_by_avito_ids(
         finally:
             await tms.aclose()
     elif need_tms and not token:
-        log.info("TMS_API_TOKEN не задан — артикул/остаток в Avito-уведомлениях пропущены")
+        log.warning("TMS ключ не задан — в Avito-уведомлении будет артикул, но без остатка")
 
     out: dict[str, dict[str, Any]] = {}
     for aid, sku in sku_by_avito.items():
