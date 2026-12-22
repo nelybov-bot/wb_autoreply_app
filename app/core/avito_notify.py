@@ -20,6 +20,7 @@ MSK = ZoneInfo("Europe/Moscow")
 
 from .avito_client import (
     AvitoClient,
+    chat_avito_item_id,
     chat_buyer_name,
     chat_id_of,
     chat_item_title,
@@ -28,10 +29,13 @@ from .avito_client import (
     message_image_url,
     message_text_preview,
     order_display_id,
+    order_item_avito_id,
     order_item_titles,
+    order_items_list,
     order_total_rub,
     parse_cpa_balance,
 )
+from .avito_tms import lookup_tms_by_avito_ids, tms_stock_lines
 from .net import HttpStatusError
 from .telegram_notify import (
     download_url_bytes,
@@ -372,21 +376,55 @@ def _fmt_created_short(raw: str) -> str:
         return s[:16].replace("T", " ")
 
 
-def format_order_message(store_name: str, order: dict) -> str:
+def _order_item_block(item: dict, stock_map: Optional[dict[str, Any]] = None) -> list[str]:
+    title = escape_tg_html(str(item.get("title") or "").strip() or "Без названия")
+    count_raw = item.get("count")
+    try:
+        count = int(count_raw) if count_raw is not None else 1
+    except (TypeError, ValueError):
+        count = 1
+    head = f"📦 {title}"
+    if count > 1:
+        head += f" × {count}"
+    lines = [head]
+    aid = order_item_avito_id(item)
+    info = (stock_map or {}).get(aid) if aid else None
+    for raw in tms_stock_lines(info if isinstance(info, dict) else None):
+        lines.append(escape_tg_html(raw))
+    return lines
+
+
+def format_order_message(
+    store_name: str,
+    order: dict,
+    *,
+    stock_map: Optional[dict[str, Any]] = None,
+) -> str:
     oid = escape_tg_html(order_display_id(order) or "?")
     status = escape_tg_html(_order_status_ru(str(order.get("status") or "")))
-    titles = escape_tg_html(order_item_titles(order))
     total = escape_tg_html(order_total_rub(order))
     created = _fmt_created_short(str(order.get("createdAt") or ""))
     store = escape_tg_html(store_name or "Avito")
+    items = order_items_list(order)
     lines = [
         "🛒 <b>Новый заказ · Avito</b>",
         f"🏪 <b>{store}</b>",
         "",
-        f"📦 {titles}",
-        f"💰 <b>{total}</b>",
-        f"📌 {status}",
     ]
+    if items:
+        for i, item in enumerate(items):
+            if i:
+                lines.append("")
+            lines.extend(_order_item_block(item, stock_map))
+    else:
+        lines.append(f"📦 {escape_tg_html(order_item_titles(order))}")
+    lines.append("")
+    lines.extend(
+        [
+            f"💰 <b>{total}</b>",
+            f"📌 {status}",
+        ]
+    )
     if created:
         lines.append(f"🕒 {escape_tg_html(created)}")
     lines.append(f"🧾 № <code>{oid}</code>")
@@ -399,17 +437,22 @@ def format_unified_card(
     item_title: str,
     buyer_name: str,
     buyer_text: str,
+    tms_info: Optional[dict[str, Any]] = None,
 ) -> str:
     """Карточка входящего Avito-сообщения в Telegram (без ИИ)."""
     store = escape_tg_html(store_name or "Avito")
     item = escape_tg_html((item_title or "").strip() or "Без названия")
     buyer_s = escape_tg_html(buyer_name or "Покупатель")
     buyer = escape_tg_html((buyer_text or "").strip()[:280] or "…")
-    return "\n".join(
+    lines = [
+        f"<b>Avito</b>  ·  {store}",
+        "",
+        f"<b>{item}</b>",
+    ]
+    for raw in tms_stock_lines(tms_info):
+        lines.append(escape_tg_html(raw))
+    lines.extend(
         [
-            f"<b>Avito</b>  ·  {store}",
-            "",
-            f"<b>{item}</b>",
             buyer_s,
             "",
             f"<blockquote>{buyer}</blockquote>",
@@ -417,6 +460,7 @@ def format_unified_card(
             "<i>reply текстом или фото → уйдёт в Avito</i>",
         ]
     )
+    return "\n".join(lines)
 
 
 def format_chat_message(
@@ -425,6 +469,7 @@ def format_chat_message(
     msg: dict,
     *,
     our_user_id: Optional[int] = None,
+    tms_info: Optional[dict[str, Any]] = None,
 ) -> str:
     author = msg.get("author_id")
     if author is None:
@@ -448,6 +493,7 @@ def format_chat_message(
         item_title=item,
         buyer_name=buyer,
         buyer_text=buyer_text,
+        tms_info=tms_info,
     )
 
 
@@ -457,6 +503,7 @@ def format_chat_photo_caption(
     msg: dict,
     *,
     our_user_id: Optional[int] = None,
+    tms_info: Optional[dict[str, Any]] = None,
 ) -> str:
     """Подпись к фото в Telegram (без плейсхолдера «фото»)."""
     store = escape_tg_html(store_name or "Avito")
@@ -466,16 +513,21 @@ def format_chat_photo_caption(
         author = msg.get("authorId")
     buyer = chat_buyer_name(chat, author_id=author, our_user_id=our_user_id)
     buyer_s = escape_tg_html(buyer) if buyer else "Покупатель"
-    return "\n".join(
+    lines = [
+        f"<b>Avito</b>  ·  {store}",
+        "",
+        f"<b>{item}</b>",
+    ]
+    for raw in tms_stock_lines(tms_info):
+        lines.append(escape_tg_html(raw))
+    lines.extend(
         [
-            f"<b>Avito</b>  ·  {store}",
-            "",
-            f"<b>{item}</b>",
             buyer_s,
             "",
             "<i>reply текстом или фото → уйдёт в Avito</i>",
         ]
     )
+    return "\n".join(lines)
 
 
 def _fmt_rub(total: float) -> str:
@@ -684,7 +736,8 @@ async def _ensure_chat_meta(client: AvitoClient, chat: dict, chat_id: str) -> di
     has_title = chat_item_title(base) not in ("", "—")
     users = base.get("users")
     has_users = isinstance(users, list) and any(isinstance(u, dict) for u in users)
-    if has_title and has_users:
+    has_item_id = bool(chat_avito_item_id(base))
+    if has_title and has_users and has_item_id:
         return base
     try:
         full = await client.get_chat(chat_id)
@@ -711,6 +764,7 @@ async def _send_chat_alert(
     our_uid: Optional[int],
 ) -> tuple[bool, str, Optional[int]]:
     """Текст или фото (одно) в Telegram для входящего Avito-сообщения."""
+    tms_info = await _tms_info_for_chat(store, chat)
     mtype = str(msg.get("type") or "").strip().lower()
     if mtype == "image":
         img_url = message_image_url(msg)
@@ -722,6 +776,7 @@ async def _send_chat_alert(
                     chat,
                     msg,
                     our_user_id=our_uid,
+                    tms_info=tms_info,
                 )
                 fname = "avito.jpg"
                 if "png" in (ctype or "").lower():
@@ -753,8 +808,36 @@ async def _send_chat_alert(
         chat,
         msg,
         our_user_id=our_uid,
+        tms_info=tms_info,
     )
     return await _send(db, bot_token, chat_id, text)
+
+
+async def _tms_info_for_chat(store: Store, chat: dict) -> Optional[dict[str, Any]]:
+    aid = chat_avito_item_id(chat)
+    if not aid:
+        return None
+    try:
+        client = _client_for_store(store)
+        found = await lookup_tms_by_avito_ids(client, [aid])
+        info = found.get(aid)
+        return info if isinstance(info, dict) else None
+    except Exception:
+        log.warning("avito tms lookup chat failed store=%s item=%s", store.id, aid, exc_info=True)
+        return None
+
+
+async def _tms_map_for_order(store: Store, order: dict) -> dict[str, Any]:
+    ids = [order_item_avito_id(it) for it in order_items_list(order)]
+    ids = [x for x in ids if x]
+    if not ids:
+        return {}
+    try:
+        client = _client_for_store(store)
+        return await lookup_tms_by_avito_ids(client, ids)
+    except Exception:
+        log.warning("avito tms lookup order failed store=%s", store.id, exc_info=True)
+        return {}
 
 
 def _avito_store_or_error(db: Database, store_id: int) -> tuple[Optional[Store], str]:
@@ -900,7 +983,12 @@ async def poll_store_orders(
         new_ids.append(oid)
         known.add(oid)
         if notify and bucket.get("seeded"):
-            text = format_order_message(store.name or f"#{store.id}", order)
+            stock_map = await _tms_map_for_order(store, order)
+            text = format_order_message(
+                store.name or f"#{store.id}",
+                order,
+                stock_map=stock_map,
+            )
             ok, err, _ = await _send(db, bot_token, chat_id, text)
             if ok:
                 sent += 1

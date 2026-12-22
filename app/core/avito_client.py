@@ -410,6 +410,48 @@ class AvitoClient:
         )
         return data if isinstance(data, dict) else {"ok": True}
 
+    async def get_autoload_ad_ids(self, avito_ids: List[str]) -> Dict[str, Optional[str]]:
+        """ID объявления Авито → ad_id из фида автозагрузки.
+
+        GET /autoload/v2/items/ad_ids?query=id1,id2
+        """
+        ids: List[str] = []
+        seen: set[str] = set()
+        for raw in avito_ids or []:
+            aid = str(raw or "").strip()
+            if not aid or aid in seen:
+                continue
+            seen.add(aid)
+            ids.append(aid)
+        out: Dict[str, Optional[str]] = {}
+        # Пачками, чтобы не раздувать query.
+        for i in range(0, len(ids), 40):
+            chunk = ids[i : i + 40]
+            data = await self._request(
+                "GET",
+                "/autoload/v2/items/ad_ids",
+                params={"query": ",".join(chunk)},
+            )
+            items = []
+            if isinstance(data, dict):
+                raw_items = data.get("items")
+                if isinstance(raw_items, list):
+                    items = raw_items
+            for row in items:
+                if not isinstance(row, dict):
+                    continue
+                avito_id = row.get("avito_id")
+                if avito_id is None:
+                    avito_id = row.get("avitoId")
+                key = str(avito_id).strip() if avito_id is not None else ""
+                if not key:
+                    continue
+                ad_id = row.get("ad_id")
+                if ad_id is None:
+                    ad_id = row.get("adId")
+                out[key] = str(ad_id).strip() if ad_id is not None and str(ad_id).strip() else None
+        return out
+
 
 class _AuthRetryNeeded(Exception):
     def __init__(self, body: str) -> None:
@@ -425,19 +467,33 @@ def order_display_id(order: dict) -> str:
     return ""
 
 
+def order_items_list(order: dict) -> List[dict]:
+    items = order.get("items") if isinstance(order, dict) else None
+    if not isinstance(items, list):
+        return []
+    return [it for it in items if isinstance(it, dict)]
+
+
+def order_item_avito_id(item: dict) -> str:
+    if not isinstance(item, dict):
+        return ""
+    for key in ("avitoId", "avito_id", "itemId", "item_id"):
+        val = item.get(key)
+        if val is not None and str(val).strip():
+            return str(val).strip()
+    return ""
+
+
 def order_item_titles(order: dict, *, max_items: int = 3) -> str:
-    items = order.get("items") or []
+    items = order_items_list(order)
     titles: List[str] = []
-    if isinstance(items, list):
-        for it in items[:max_items]:
-            if not isinstance(it, dict):
-                continue
-            t = str(it.get("title") or "").strip()
-            if t:
-                titles.append(t)
+    for it in items[:max_items]:
+        t = str(it.get("title") or "").strip()
+        if t:
+            titles.append(t)
     if not titles:
         return "—"
-    extra = len(items) - len(titles) if isinstance(items, list) else 0
+    extra = len(items) - len(titles)
     s = "; ".join(titles)
     if extra > 0:
         s += f" (+ ещё {extra})"
@@ -637,6 +693,29 @@ def chat_item_title(chat: dict) -> str:
     if title:
         return str(title).strip()
     return "—"
+
+
+def chat_avito_item_id(chat: dict) -> str:
+    """ID объявления Авито из context/item чата."""
+    if not isinstance(chat, dict):
+        return ""
+    ctx = chat.get("context") if isinstance(chat.get("context"), dict) else {}
+    value = ctx.get("value") if isinstance(ctx.get("value"), dict) else {}
+    item = chat.get("item") if isinstance(chat.get("item"), dict) else {}
+    for src in (value, item, ctx, chat):
+        if not isinstance(src, dict):
+            continue
+        for key in ("id", "item_id", "itemId", "avito_id", "avitoId"):
+            # У самого чата поле id — это chat_id, не объявление.
+            if src is chat and key == "id":
+                continue
+            val = src.get(key)
+            if val is None:
+                continue
+            s = str(val).strip()
+            if s and s not in ("0", "—"):
+                return s
+    return ""
 
 
 def chat_has_meta(chat: dict) -> bool:
