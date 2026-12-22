@@ -77,7 +77,7 @@ def tmp_db():
 @pytest.fixture
 def cfg_dry():
     return AliceWarehouseConfig(
-        tms_base_url="https://tmsdesk.ru",
+        tms_base_url="https://tmsdesk2.ru",
         tms_api_token="test-token",
         tms_operator="Alice-Warehouse",
         dry_run=True,

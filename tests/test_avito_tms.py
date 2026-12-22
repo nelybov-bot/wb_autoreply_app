@@ -1,6 +1,15 @@
+from app.alice.config import resolve_tms_base_url
 from app.core.avito_client import chat_avito_item_id, order_item_avito_id
 from app.core.avito_notify import format_chat_message, format_order_message
 from app.core.avito_tms import tms_sku_from_ad_id, tms_stock_lines
+
+
+def test_resolve_tms_base_url_rewrites_legacy_host():
+    assert resolve_tms_base_url("") == "https://tmsdesk2.ru"
+    assert resolve_tms_base_url("https://tmsdesk.ru") == "https://tmsdesk2.ru"
+    assert resolve_tms_base_url("https://www.tmsdesk.ru/") == "https://tmsdesk2.ru"
+    assert resolve_tms_base_url("https://tmsdesk2.ru") == "https://tmsdesk2.ru"
+    assert resolve_tms_base_url("https://example.test") == "https://example.test"
 
 
 def test_sku_from_ad_id_plain_and_republish():

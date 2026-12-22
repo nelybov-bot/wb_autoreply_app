@@ -27,7 +27,7 @@ services:
         sync: false
       # Alice warehouse → TMS (см. docs/ENV.md, docs/ALICE_SETUP.md)
       - key: TMS_BASE_URL
-        value: "https://tmsdesk.ru"
+        value: "https://tmsdesk2.ru"
       - key: TMS_API_TOKEN
         sync: false
       - key: TMS_OPERATOR

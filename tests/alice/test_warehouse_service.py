@@ -232,7 +232,7 @@ async def test_sessions_isolated(tmp_db, cfg_dry):
 @pytest.mark.asyncio
 async def test_pending_expired(tmp_db, cfg_live):
     cfg = AliceWarehouseConfig(
-        tms_base_url="https://tmsdesk.ru",
+        tms_base_url="https://tmsdesk2.ru",
         tms_api_token="t",
         tms_operator="Alice-Warehouse",
         dry_run=False,
@@ -288,7 +288,7 @@ async def test_set_stock_requires_confirm(tmp_db, cfg_live):
 @pytest.mark.asyncio
 async def test_max_stock_change(tmp_db, cfg_live):
     cfg = AliceWarehouseConfig(
-        tms_base_url="https://tmsdesk.ru",
+        tms_base_url="https://tmsdesk2.ru",
         tms_api_token="t",
         tms_operator="Alice-Warehouse",
         dry_run=False,

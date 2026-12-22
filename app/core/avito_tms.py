@@ -16,6 +16,7 @@ import re
 import time
 from typing import Any, Optional
 
+from app.alice.config import resolve_tms_base_url
 from app.alice.tms_client import TmsClient, TmsError
 from app.db import Database
 
@@ -79,7 +80,7 @@ def _tms_token(db: Optional[Database] = None) -> str:
 
 
 def _tms_base_url() -> str:
-    return (os.getenv("TMS_BASE_URL") or "https://tmsdesk.ru").strip().rstrip("/")
+    return resolve_tms_base_url()
 
 
 def _cache_get_ad_id(avito_id: str) -> Optional[str]:
